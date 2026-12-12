@@ -151,7 +151,11 @@ func captureSelectedArea(keepImage: Bool, playSound: Bool) async throws -> CGIma
     }
     source = CGImageSourceCreateWithData(data as CFData, nil)
   } else {
-    source = CGImageSourceCreateWithURL(fileURL as CFURL, nil)
+    // ImageIO can defer pixel decoding until Vision reads the CGImage.
+    // Own the PNG bytes before the temporary file is removed.
+    guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
+    let data = try Data(contentsOf: fileURL)
+    source = CGImageSourceCreateWithData(data as CFData, nil)
   }
 
   guard let source else { return nil }
