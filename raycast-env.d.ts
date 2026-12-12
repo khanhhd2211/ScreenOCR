@@ -14,7 +14,9 @@ type ExtensionPreferences = {
   "ocrMode": "accurate" | "fast",
   /** Options - Disabling this property returns the raw recognition results, which provides performance benefits but less accurate results */
   "languageCorrection": boolean,
+  /** undefined - Play camera shutter sound when capturing screenshots */
   "playSound": boolean,
+  /** undefined - Show toast notifications for command results */
   "showToast": boolean,
   /** undefined - Ignores Line Breaks */
   "ignoreLineBreaks": boolean,
@@ -49,12 +51,3 @@ declare namespace Arguments {
   export type DetectBarcode = {}
 }
 
-declare module "swift:*/swift" {
-  export function recognizeText(fullscreen: boolean, keepImage: boolean, fast: boolean, languageCorrection: boolean, ignoreLineBreaks: boolean, customWordsList: string[], languages: string[], playSound: boolean): Promise<string>;
-  export function detectBarcode(keepImage: boolean, playSound: boolean): Promise<string>;
-
-  export class SwiftError extends Error {
-    stderr: string;
-    stdout: string;
-  }
-}

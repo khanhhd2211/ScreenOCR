@@ -5,6 +5,21 @@ All processing is done locally on device via Apple's VisionKit ML API.
 
 **Note**: This extension requires "Screen Recording" permission to work (it's the only way to capture screenshots)
 
+## Install locally
+
+On macOS 15 or later, install Raycast, Node.js, and Apple's Command Line Tools. If you don't already have the tools, run `xcode-select --install`.
+
+From this repository:
+
+```sh
+npm ci
+npm run dev
+```
+
+After Raycast reports a successful build, search for **Recognize Text**, **Recognize Text on Entire Screen**, or **Detect Barcode/QR Code**. You can stop the development watcher after installation. If prompted, allow Raycast to capture the screen in System Settings under Privacy & Security.
+
+Run `npm run build` to compile the extension into `dist/`. Both commands build the native helper from source for Apple Silicon and Intel using `swiftc`.
+
 ![screenshot](https://raw.githubusercontent.com/neo773/ScreenOCR/main/metadata/screenocr-1.png)
 
 ![screenshot](https://raw.githubusercontent.com/neo773/ScreenOCR/main/metadata/screenocr-2.png)

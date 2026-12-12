@@ -1,10 +1,8 @@
 import Cocoa
 import ImageIO
-import RaycastSwiftMacros
 import ScreenCaptureKit
 import Vision
 
-@raycast
 func recognizeText(
   fullscreen: Bool,
   keepImage: Bool,
@@ -39,7 +37,6 @@ func recognizeText(
     .joined(separator: separator)
 }
 
-@raycast
 func detectBarcode(keepImage: Bool, playSound: Bool) async throws -> String {
   guard let capturedImage = try await captureSelectedArea(keepImage: keepImage, playSound: playSound) else {
     return ""

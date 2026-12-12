@@ -1,45 +1,42 @@
-import {
-  recognizeText as recognizeTextSwift,
-  detectBarcode as detectBarcodeSwift,
-} from "swift:../swift";
+import { environment } from "@raycast/api";
+import { execFile } from "node:child_process";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { getUserSelectedLanguages, usePreferences } from "./hooks";
+
+const execFileAsync = promisify(execFile);
+
+async function runNative(command: string, options: object): Promise<string> {
+  const { stdout } = await execFileAsync(
+    join(environment.assetsPath, "screenocr-native"),
+    [command, JSON.stringify(options)],
+  );
+  return JSON.parse(stdout) as string;
+}
 
 export const recognizeText = async (isFullScreen = false) => {
   const preference = usePreferences();
+  const languages = await getUserSelectedLanguages();
 
-  try {
-    const languages = await getUserSelectedLanguages();
-
-    const recognizedText = await recognizeTextSwift(
-      isFullScreen,
-      preference.keepImage,
-      preference.ocrMode === "fast",
-      preference.languageCorrection,
-      preference.ignoreLineBreaks,
-      preference.customWordsList ? preference.customWordsList.split(",") : [],
-      languages.map((lang) => lang.value),
-      preference.playSound ?? true,
-    );
-
-    return recognizedText;
-  } catch (error) {
-    console.error(error);
-    throw new Error("Failed to recognize text");
-  }
+  return runNative("recognizeText", {
+    fullscreen: isFullScreen,
+    keepImage: preference.keepImage,
+    fast: preference.ocrMode === "fast",
+    languageCorrection: preference.languageCorrection,
+    ignoreLineBreaks: preference.ignoreLineBreaks ?? false,
+    customWordsList: preference.customWordsList
+      ? preference.customWordsList.split(",")
+      : [],
+    languages: languages.map((lang) => lang.value),
+    playSound: preference.playSound ?? true,
+  });
 };
 
 export const detectBarcode = async () => {
   const preference = usePreferences();
 
-  try {
-    const detectedCodes = await detectBarcodeSwift(
-      preference.keepImage,
-      preference.playSound ?? true,
-    );
-
-    return detectedCodes;
-  } catch (error) {
-    console.error(error);
-    throw new Error("Failed to detect barcode");
-  }
+  return runNative("detectBarcode", {
+    keepImage: preference.keepImage,
+    playSound: preference.playSound ?? true,
+  });
 };

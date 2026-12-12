@@ -210,7 +210,10 @@
     "typescript": "^5.9.3"
   },
   "scripts": {
-    "build": "ray build -e dist",
+    "build:native": "sh scripts/build-native.sh",
+    "prebuild": "npm run build:native",
+    "build": "ray build -e dist -o dist",
+    "predev": "npm run build:native",
     "dev": "ray develop",
     "fix-lint": "ray lint --fix",
     "lint": "ray lint",
