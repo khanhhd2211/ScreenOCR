@@ -5,7 +5,18 @@ All processing is done locally on device via Apple's VisionKit ML API.
 
 **Note**: This extension requires "Screen Recording" permission to work (it's the only way to capture screenshots)
 
-## Install locally
+## Install the prebuilt Raycast extension
+
+The release ZIP supports Apple Silicon and Intel Macs running macOS 15 or later. You only need Raycast installed.
+
+1. Download [ScreenOCR-Raycast-macOS-universal.zip](https://github.com/khanhhd2211/ScreenOCR/releases/latest/download/ScreenOCR-Raycast-macOS-universal.zip) and unzip it. Use the ZIP listed under **Assets** on the release page.
+2. Quit Raycast. In Finder, press **Command–Shift–G** and open `~/.config/raycast/extensions/`. If the folder is missing, create it in Terminal with `mkdir -p ~/.config/raycast/extensions`.
+3. Copy the extracted `screenocr` folder into `extensions`. If Finder asks whether to replace an earlier local copy, choose **Replace**. The final path to the manifest should be `~/.config/raycast/extensions/screenocr/package.json`.
+4. Reopen Raycast and search for **Recognize Text**. If prompted, allow Raycast under **System Settings → Privacy & Security → Screen & System Audio Recording**.
+
+To update, quit Raycast and replace the same `screenocr` folder with the one from the newer release.
+
+## Build from source
 
 On macOS 15 or later, install Raycast, Node.js, and Apple's Command Line Tools. If you don't already have the tools, run `xcode-select --install`.
 
