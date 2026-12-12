@@ -1,7 +1,7 @@
 # ScreenOCR
 
 ScreenOCR allows you to quickly and easily extract text from screen captures via OCR, perfect for extracting text from any on-screen content. <br>
-All processing is done locally on device via Apple's VisionKit ML API.
+All processing stays on your Mac. Text recognition uses Apple's Vision framework, with a bundled Tesseract model for Vietnamese.
 
 **Note**: This extension requires "Screen Recording" permission to work (it's the only way to capture screenshots)
 
@@ -15,6 +15,10 @@ The release ZIP supports Apple Silicon and Intel Macs running macOS 15 or later.
 4. Reopen Raycast and search for **Recognize Text**. If prompted, allow Raycast under **System Settings → Privacy & Security → Screen & System Audio Recording**.
 
 To update, quit Raycast and replace the same `screenocr` folder with the one from the newer release.
+
+### Vietnamese OCR
+
+When **Vietnamese** is selected, ScreenOCR uses the bundled Vietnamese Tesseract model to avoid the Apple Vision OCR stall on macOS 27. This path uses the Vietnamese model for the whole image and does not use Vision's recognition-level, language-correction, custom-word, or secondary-language settings.
 
 ## Build from source
 

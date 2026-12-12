@@ -11,10 +11,11 @@ export default async function command() {
       !detectedCodes ||
       detectedCodes === "No barcodes or QR codes detected"
     ) {
-      return await showToast({
+      await showToast({
         style: Toast.Style.Failure,
         title: "No barcodes or QR codes detected",
       });
+      return;
     }
 
     await Clipboard.copy(detectedCodes);

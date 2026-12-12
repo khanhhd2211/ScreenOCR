@@ -8,10 +8,11 @@ export default async function command() {
     const recognizedText = await recognizeText();
 
     if (!recognizedText) {
-      return await showToast({
+      await showToast({
         style: Toast.Style.Failure,
         title: "No text detected",
       });
+      return;
     }
 
     await Clipboard.copy(recognizedText);
