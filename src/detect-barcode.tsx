@@ -28,6 +28,7 @@ export default async function command() {
     await showToast({
       style: Toast.Style.Failure,
       title: "Failed detecting barcode/QR code",
+      message: e instanceof Error ? e.message : undefined,
     });
   }
 }

@@ -25,6 +25,7 @@ export default async function command() {
     await showToast({
       style: Toast.Style.Failure,
       title: "Failed detecting text",
+      message: e instanceof Error ? e.message : undefined,
     });
   }
 }

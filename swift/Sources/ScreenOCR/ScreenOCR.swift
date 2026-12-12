@@ -13,6 +13,9 @@ func recognizeText(
   languages: [String],
   playSound: Bool
 ) async throws -> String {
+  let lock = try acquireOCRLock()
+  defer { close(lock) }
+
   let imgRef = fullscreen
     ? try await captureScreen(keepImage: keepImage)
     : try await captureSelectedArea(keepImage: keepImage, playSound: playSound)
@@ -21,15 +24,36 @@ func recognizeText(
     return ""
   }
 
-  var request = RecognizeTextRequest()
-  request.recognitionLevel = fast ? .fast : .accurate
-  request.usesLanguageCorrection = languageCorrection
-  request.customWords = customWordsList
-  request.recognitionLanguages = (languages.isEmpty ? ["en-US"] : languages)
-    .map { Locale.Language(identifier: $0) }
+  let observations = try await withOCRDeadline {
+    var request = RecognizeTextRequest()
+    let requestedLanguages = (languages.isEmpty ? ["en-US"] : languages)
+      .map { Locale.Language(identifier: $0) }
 
-  let observations = try await silencingStdout {
-    try await request.perform(on: capturedImage)
+    request.recognitionLevel = .fast
+    let fastLanguages = request.supportedRecognitionLanguages
+    // Vietnamese requires Accurate. On macOS 27, use Fast for languages that support
+    // it to avoid the system's expensive Accurate model initialization.
+    if !requestedLanguages.allSatisfy(fastLanguages.contains) {
+      request.recognitionLevel = .accurate
+    } else if #unavailable(macOS 27), !fast {
+      request.recognitionLevel = .accurate
+    }
+
+    request.usesLanguageCorrection = languageCorrection
+    request.customWords = customWordsList
+    request.recognitionLanguages = requestedLanguages
+
+    if #available(macOS 27, *) {
+      for (stage, devices) in request.supportedComputeStageDevices {
+        if let cpu = devices.first(where: { if case .cpu = $0 { return true }; return false }) {
+          request.setComputeDevice(cpu, for: stage)
+        }
+      }
+    }
+
+    return try await silencingStdout {
+      try await request.perform(on: capturedImage)
+    }
   }
   let separator = ignoreLineBreaks ? " " : "\n"
   return observations
@@ -132,6 +156,37 @@ func captureSelectedArea(keepImage: Bool, playSound: Bool) async throws -> CGIma
 
   guard let source else { return nil }
   return CGImageSourceCreateImageAtIndex(source, 0, nil)
+}
+
+private func acquireOCRLock() throws -> Int32 {
+  let path = FileManager.default.temporaryDirectory.appendingPathComponent("screenocr-vision.lock").path
+  let fd = open(path, O_CREAT | O_RDWR | O_NOFOLLOW, S_IRUSR | S_IWUSR)
+  guard fd >= 0 else {
+    throw CocoaError(.fileWriteUnknown)
+  }
+  guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+    close(fd)
+    throw OCRBusyError()
+  }
+  return fd
+}
+
+private struct OCRBusyError: LocalizedError {
+  var errorDescription: String? { "ScreenOCR is already running. Wait for the first capture to finish." }
+}
+
+private func withOCRDeadline<T>(_ body: () async throws -> T) async rethrows -> T {
+  let watchdog = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .userInitiated))
+  watchdog.schedule(deadline: .now() + .seconds(10))
+  watchdog.setEventHandler {
+    let message = "Apple Vision OCR timed out after 10 seconds. macOS did not finish recognition.\n"
+    FileHandle.standardError.write(Data(message.utf8))
+    // A stuck Vision call may ignore task cancellation. End this command only.
+    _exit(124)
+  }
+  watchdog.resume()
+  defer { watchdog.cancel() }
+  return try await body()
 }
 
 // On macOS 26 the Vision text models log to stdout, which the Raycast bridge

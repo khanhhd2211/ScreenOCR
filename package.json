@@ -197,10 +197,8 @@
   "dependencies": {
     "@raycast/api": "^1.104.20",
     "@raycast/utils": "^2.2.7",
-    "@tesseract.js-data/vie": "^1.0.0",
     "immer": "^11.2.14",
     "raycast-cross-extension": "^0.2.3",
-    "tesseract.js-core": "7.0.0",
     "use-immer": "^0.11.0"
   },
   "devDependencies": {

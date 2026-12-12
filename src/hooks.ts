@@ -20,16 +20,15 @@ export const getUserSelectedLanguages = async () => {
     isDefault: true,
   } as Language;
 
-  let userSelectedLanguages: Language[] = [];
-
-  if (typeof selectedLanguages !== "undefined") {
-    const selectedLanguagesParsed = JSON.parse(
-      selectedLanguages as unknown as string,
-    ) as Language[];
-    userSelectedLanguages = selectedLanguagesParsed;
-    return userSelectedLanguages;
+  const saved =
+    typeof selectedLanguages === "string"
+      ? (JSON.parse(selectedLanguages) as Language[])
+      : [];
+  const languages = new Map([[primaryLanguage.value, primaryLanguage]]);
+  for (const language of saved) {
+    if (!language.isDefault && !languages.has(language.value)) {
+      languages.set(language.value, language);
+    }
   }
-
-  const languages: Language[] = [primaryLanguage];
-  return languages;
+  return [...languages.values()];
 };
