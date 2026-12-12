@@ -18,6 +18,7 @@ export const recognizeText = async (isFullScreen = false) => {
       preference.ignoreLineBreaks,
       preference.customWordsList ? preference.customWordsList.split(",") : [],
       languages.map((lang) => lang.value),
+      preference.playSound ?? true,
     );
 
     return recognizedText;
@@ -31,7 +32,10 @@ export const detectBarcode = async () => {
   const preference = usePreferences();
 
   try {
-    const detectedCodes = await detectBarcodeSwift(preference.keepImage);
+    const detectedCodes = await detectBarcodeSwift(
+      preference.keepImage,
+      preference.playSound ?? true,
+    );
 
     return detectedCodes;
   } catch (error) {

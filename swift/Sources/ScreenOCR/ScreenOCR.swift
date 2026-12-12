@@ -1,4 +1,5 @@
 import Cocoa
+import ImageIO
 import RaycastSwiftMacros
 import ScreenCaptureKit
 import Vision
@@ -13,13 +14,13 @@ func recognizeText(
   customWordsList: [String],
   languages: [String],
   playSound: Bool
-) async -> String {
+) async throws -> String {
   let imgRef = fullscreen
-    ? await captureScreen(keepImage: keepImage)
-    : captureSelectedArea(keepImage: keepImage, playSound: playSound)
+    ? try await captureScreen(keepImage: keepImage)
+    : try await captureSelectedArea(keepImage: keepImage, playSound: playSound)
 
   guard let capturedImage = imgRef else {
-    return "Error: failed to capture image"
+    return ""
   }
 
   var request = RecognizeTextRequest()
@@ -29,43 +30,49 @@ func recognizeText(
   request.recognitionLanguages = (languages.isEmpty ? ["en-US"] : languages)
     .map { Locale.Language(identifier: $0) }
 
-  do {
-    let observations = try await silencingStdout {
-      try await request.perform(on: capturedImage)
-    }
-    let separator = ignoreLineBreaks ? " " : "\n"
-    return observations
-      .compactMap { $0.topCandidates(1).first?.string }
-      .joined(separator: separator)
-  } catch {
-    return "Error: \(error.localizedDescription)"
+  let observations = try await silencingStdout {
+    try await request.perform(on: capturedImage)
   }
+  let separator = ignoreLineBreaks ? " " : "\n"
+  return observations
+    .compactMap { $0.topCandidates(1).first?.string }
+    .joined(separator: separator)
 }
 
 @raycast
-func detectBarcode(keepImage: Bool, playSound: Bool) async -> String {
-  guard let capturedImage = captureSelectedArea(keepImage: keepImage, playSound: playSound) else {
-    return "Error: failed to capture image"
+func detectBarcode(keepImage: Bool, playSound: Bool) async throws -> String {
+  guard let capturedImage = try await captureSelectedArea(keepImage: keepImage, playSound: playSound) else {
+    return ""
   }
 
-  do {
-    let observations = try await silencingStdout {
-      try await DetectBarcodesRequest().perform(on: capturedImage)
-    }
-    let values = observations.compactMap(\.payloadString)
-    guard !values.isEmpty else {
-      return "No barcodes or QR codes detected"
-    }
-    return values.joined(separator: "\n")
-  } catch {
-    return "Error: \(error.localizedDescription)"
+  let observations = try await silencingStdout {
+    try await DetectBarcodesRequest().perform(on: capturedImage)
   }
+  return observations.compactMap(\.payloadString).joined(separator: "\n")
 }
 
-func captureScreen(keepImage: Bool) async -> CGImage? {
-  guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) else {
-    return nil
+func captureScreen(keepImage: Bool) async throws -> CGImage? {
+  let image: CGImage?
+  if #available(macOS 15.2, *) {
+    let displayID = NSScreen.main?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")]
+      as? CGDirectDisplayID ?? CGMainDisplayID()
+    // Core Graphics bounds use the same global coordinates as ScreenCaptureKit.
+    image = try await SCScreenshotManager.captureImage(in: CGDisplayBounds(displayID))
+  } else {
+    image = try await captureScreenWithFilter()
   }
+
+  if keepImage, let image {
+    let pasteboardImage = NSImage(cgImage: image, size: .zero)
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.writeObjects([pasteboardImage])
+  }
+
+  return image
+}
+
+private func captureScreenWithFilter() async throws -> CGImage? {
+  let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
 
   let mainDisplayID = NSScreen.main?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
   guard let display = content.displays.first(where: { $0.displayID == mainDisplayID }) ?? content.displays.first else {
@@ -83,58 +90,51 @@ func captureScreen(keepImage: Bool) async -> CGImage? {
   configuration.showsCursor = false
 
   let filter = SCContentFilter(display: display, excludingWindows: [])
-  guard let image = try? await SCScreenshotManager.captureImage(
-    contentFilter: filter, configuration: configuration
-  ) else {
-    return nil
-  }
-
-  if keepImage {
-    let pasteboardImage = NSImage(cgImage: image, size: .zero)
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.writeObjects([pasteboardImage])
-  }
-
-  return image
+  return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
 }
 
-func captureSelectedArea(keepImage: Bool, playSound: Bool) -> CGImage? {
-  let filePath = randomPngPath()
-  let task = Process()
-  task.launchPath = "/usr/sbin/screencapture"
+func captureSelectedArea(keepImage: Bool, playSound: Bool) async throws -> CGImage? {
+  let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).png")
+  defer { try? FileManager.default.removeItem(at: fileURL) }
+
+  let pasteboard = NSPasteboard.general
+  let previousChangeCount = pasteboard.changeCount
   var arguments = ["-i"]
-  arguments.append(keepImage ? "-c" : filePath)
   if !playSound {
     arguments.append("-x")
   }
-  task.arguments = arguments
-  task.launch()
-  task.waitUntilExit()
+  arguments.append(keepImage ? "-c" : fileURL.path)
 
-  let image: NSImage?
+  let task = Process()
+  task.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+  task.arguments = arguments
+  task.standardOutput = FileHandle.standardError
+
+  let captured = try await withCheckedThrowingContinuation { continuation in
+    task.terminationHandler = { process in
+      continuation.resume(returning: process.terminationReason == .exit && process.terminationStatus == 0)
+    }
+    do {
+      try task.run()
+    } catch {
+      continuation.resume(throwing: error)
+    }
+  }
+  guard captured else { return nil }
+
+  let source: CGImageSource?
   if keepImage {
-    guard
-      let pasteboard = NSPasteboard.general.pasteboardItems?.first,
-      let fileType = pasteboard.types.first,
-      let data = pasteboard.data(forType: fileType)
-    else {
+    guard pasteboard.changeCount != previousChangeCount,
+          let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) else {
       return nil
     }
-    image = NSImage(data: data)
+    source = CGImageSourceCreateWithData(data as CFData, nil)
   } else {
-    defer { try? FileManager.default.removeItem(atPath: filePath) }
-    guard let data = try? Data(contentsOf: URL(fileURLWithPath: filePath)) else {
-      return nil
-    }
-    image = NSImage(data: data)
+    source = CGImageSourceCreateWithURL(fileURL as CFURL, nil)
   }
 
-  var proposedRect = NSRect.zero
-  return image?.cgImage(forProposedRect: &proposedRect, context: nil, hints: nil)
-}
-
-func randomPngPath() -> String {
-  "\(NSTemporaryDirectory())/\(UUID().uuidString).png"
+  guard let source else { return nil }
+  return CGImageSourceCreateImageAtIndex(source, 0, nil)
 }
 
 // On macOS 26 the Vision text models log to stdout, which the Raycast bridge
